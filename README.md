@@ -3,7 +3,7 @@
 Low-energy effective models of cosmological expansion and dark energy derived from generalized horizon entropy (\(S_{\text{gen}} = S_H + S_{\text{bulk}}\)) and the continuity equation (\(\nabla_\mu T^{\mu\nu} = 0\)).
 
 ## Scope & Validity Range
-- **Valid regime:** Low-energy cosmological background (\(0 \le z \lesssim 1000\), energy density \(\rho \ll \rho_{\text{Planck}}\)).
+- **Valid regime:** Low-energy cosmological background and linear perturbations (\(0 \le z \lesssim 1000\), energy density \(\rho \ll \rho_{\text{Planck}}\)).
 - **Out of scope:** Planck era, black hole interiors, strong local gravitational fields.
 - **Null baseline:** Standard \(\Lambda\text{CDM}\) (\(w = -1\)) anchored by Planck CMB matter density (\(\Omega_m = 0.315 \pm 0.007\)).
 
@@ -21,7 +21,7 @@ Every candidate equation in this repository must pass all five criteria before b
 | :--- | :--- | :---: | :---: | :--- | :--- |
 | **`v1a`** | \(\eta_0 = 1 - \Omega_m\) (pure \(\sqrt{E}\), no \(\Lambda\)) | 0 | `6dac3774327256bd` | DESI DR1 + CMB: \(\chi^2 = 10.21\) vs. \(6.02\), \(\Delta\text{BIC} = +4.19\), \(w(0) = -0.760\) | **EXCLUDED (`FAIL`)** |
 | **`v2a`** | \(\eta_0 = -\Omega_m / 3\) (volume-area coupling) | 0 | `83e5adc4582dbd1e` | DESI DR1 + CMB: \(\chi^2 = 5.69\) vs. \(6.02\), \(\Delta\text{BIC} = -0.33\), \(w(0) = -1.023 < -1\) | **EXCLUDED (phantom ghost risk)** |
-| **`v3a`** | \(E(z) = \Omega_m(1+z)^3 + (1-\Omega_m)[1 + \frac{\Omega_m}{3}\ln(1+z)]\) | 0 | `6136f66d8a3fabe4` | Pantheon+ (1590 SN, diag) \(\to\) DESI DR1 + CMB: \(\chi^2 = 25.37\) vs. \(43.40\), \(\Delta\text{BIC} = -18.02\), \(w(0) = -0.965\), \(dS_H/dt \ge 0\) | **ACTIVE / CANDIDATE (pending full cov & `EFTofDE`)** |
+| **`v3a`** | \(E(z) = \Omega_m(1+z)^3 + (1-\Omega_m)[1 + \frac{\Omega_m}{3}\ln(1+z)]\) | 0 | `6136f66d8a3fabe4` | Full cov Pantheon+ (`STAT+SYS`) \(\to\) DESI DR2 + CMB: \(\Omega_m = 0.3176\), \(\chi^2 = 14.38\) vs. \(28.43\), \(\Delta\text{BIC} = -14.05\), \(w(0) = -0.965\), \(dS_H/dt \ge 0\) | **CANDIDATE (passed full cov background; pending `EFTofDE` growth test)** |
 
 ## Requirements
 ```text
