@@ -1,4 +1,5 @@
 # Quantum Horizon Cosmology
+https://doi.org/10.5281/zenodo.25597636
 
 Low-energy effective models of cosmological expansion, structure growth, and galaxy dynamics derived from generalized horizon entropy (\(S_{\text{gen}} = S_H + S_{\text{bulk}}\)) and the continuity equation (\(\nabla_\mu T^{\mu\nu} = 0\)).
 
