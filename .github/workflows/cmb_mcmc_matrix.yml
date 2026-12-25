@@ -13,9 +13,14 @@ on:
         required: true
         default: '0.01'
         type: string
+      resume_run_id:
+        description: 'Run ID to continue from (empty = start new chains)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
-  contents: read
+  actions: read
 
 jobs:
   mcmc:
@@ -36,9 +41,7 @@ jobs:
       MPLBACKEND: Agg
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
+      # No checkout step: every file is generated here (and checkout@v4 fails on SHA-256 repos).
       - name: System packages
         run: |
           sudo apt-get update
@@ -52,6 +55,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install numpy scipy cython setuptools wheel mpi4py cobaya==3.6.2 getdist matplotlib pyyaml
+
+      - name: Restore previous chains
+        if: inputs.resume_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: max-mcmc-results-${{ matrix.model }}
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ github.token }}
+          path: chains
 
       - name: Clone CLASS
         run: git clone --depth 1 --branch "$CLASS_TAG" https://github.com/lesgourg/class_public.git
@@ -132,8 +144,8 @@ jobs:
               sys.exit()
 
           c = Class()
-          c.set({**base, "output": "tCl,pCl,lCl,mPk", "l_max_scalars": 2500,
-                 "lensing": "yes", "non linear": "halofit"})
+          c.set({**base, "output": "tCl,pCl,lCl,mPk", "l_max_scalars": 2500, "hmcode_version": "2020",
+                 "lensing": "yes", "non linear": "hmcode"})
           c.compute()
 
           # Check that H(z=1) differs from LCDM by exactly the requested term
@@ -176,15 +188,16 @@ jobs:
           cobaya-install -p ./packages \
             planck_2018_lowl.TT planck_2018_lowl.EE \
             planck_2018_highl_plik.TTTEEE_lite planck_2018_lensing.clik \
-            "$BAO" sn.pantheonplus
+            "$BAO" sn.pantheonplus planck_2018_lensing.native
 
       - name: Generate run_cfg.yaml
         run: |
           cat > make_cfg.py << 'PY'
           import os, yaml
 
-          def sampled(lo, hi, loc, scale, prop, latex):
-              return {"prior": {"min": lo, "max": hi},
+          def sampled(lo, hi, loc, scale, prop, latex, renames=None):
+              return {**({"renames": renames} if renames else {}),
+                      "prior": {"min": lo, "max": hi},
                       "ref": {"dist": "norm", "loc": loc, "scale": scale},
                       "proposal": prop, "latex": latex}
 
@@ -197,17 +210,17 @@ jobs:
               "output": f"chains/mcmc_{os.environ['MODEL']}",
               "likelihood": {name: None for name in likes},
               "theory": {"classy": {"path": "global", "extra_args": {
-                  "non linear": "halofit", "N_ur": 2.0308,
+                  "non linear": "hmcode", "hmcode_version": "2020", "N_ur": 2.0308,
                   "N_ncdm": 1, "m_ncdm": 0.06}}},
               "params": {
-                  "omega_b": sampled(0.005, 0.1, 0.02237, 0.0001, 0.0001, r"\Omega_b h^2"),
-                  "omega_cdm": sampled(0.001, 0.99, 0.120, 0.001, 0.0006, r"\Omega_c h^2"),
+                  "omega_b": sampled(0.005, 0.1, 0.02237, 0.0001, 0.0001, r"\Omega_b h^2", "ombh2"),
+                  "omega_cdm": sampled(0.001, 0.99, 0.120, 0.001, 0.0006, r"\Omega_c h^2", "omch2"),
                   "H0": sampled(40, 100, 67.4, 0.5, 0.3, "H_0"),
                   "logA": {**sampled(1.61, 3.91, 3.045, 0.01, 0.01, r"\ln(10^{10}A_s)"),
                            "drop": True},
                   "A_s": {"value": "lambda logA: 1e-10*np.exp(logA)", "latex": "A_s"},
-                  "n_s": sampled(0.8, 1.2, 0.965, 0.004, 0.003, "n_s"),
-                  "tau_reio": sampled(0.01, 0.8, 0.055, 0.006, 0.004, r"\tau"),
+                  "n_s": sampled(0.8, 1.2, 0.965, 0.004, 0.003, "n_s", "ns"),
+                  "tau_reio": sampled(0.01, 0.8, 0.055, 0.006, 0.004, r"\tau", "tau"),
                   "Omega_m": {"latex": r"\Omega_m"},
                   "sigma8": {"latex": r"\sigma_8"},
                   "S8": {"derived": "lambda sigma8, Omega_m: sigma8*np.sqrt(Omega_m/0.3)",
@@ -216,6 +229,7 @@ jobs:
               "sampler": {"mcmc": {
                   "max_samples": int(os.environ["MAX_SAMPLES"]),
                   "Rminus1_stop": float(os.environ["R_MINUS_1"]),
+                  "covmat": "auto",
                   "drag": True,
                   "learn_proposal": True,
               }},
@@ -227,13 +241,19 @@ jobs:
           cp run_cfg.yaml "chains/run_cfg_${MODEL}.yaml"
 
       - name: Run 4-chain MCMC
+        id: mcmc
         run: |
+          FLAG=""
+          if ls chains/mcmc_${MODEL}.checkpoint >/dev/null 2>&1; then
+            FLAG="-r"
+            rm -f chains/*.locked
+          fi
           # Stop early enough to leave time for post-processing and upload
           set +e
-          timeout --signal=INT --kill-after=2m 270m \
+          timeout --signal=INT --kill-after=2m 255m \
             mpirun --allow-run-as-root --oversubscribe -np 4 \
               -x QH_MODEL_MODE -x OMP_NUM_THREADS \
-              cobaya-run run_cfg.yaml
+              cobaya-run run_cfg.yaml $FLAG
           code=$?
           set -e
           if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
@@ -242,8 +262,19 @@ jobs:
             exit "$code"
           fi
 
+      - name: Best-fit minimisation (only for converged chains)
+        if: steps.mcmc.outcome == 'success'
+        continue-on-error: true
+        run: |
+          if grep -q "converged: true" "chains/mcmc_${MODEL}.checkpoint"; then
+            timeout --signal=INT --kill-after=2m 35m \
+              mpirun --allow-run-as-root --oversubscribe -np 4 \
+                -x QH_MODEL_MODE -x OMP_NUM_THREADS \
+                cobaya-run run_cfg.yaml --minimize -f
+          fi
+
       - name: GetDist summary and corner plot
-        if: always()
+        if: always() && steps.mcmc.outcome != 'skipped'
         run: |
           mkdir -p chains
           cat > post.py << 'PY'
@@ -277,6 +308,12 @@ jobs:
                    "", "| Parameter | Mean | 1 sigma |", "|---|---|---|"]
           for p in ("Omega_m", "H0", "S8"):
               lines.append(f"| {p} | {s.mean(p):.5f} | {s.std(p):.5f} |")
+          best = root + ".minimum.txt"
+          if converged and os.path.exists(best):
+              head, row = open(best).read().split("\n")[:2]
+              vals = dict(zip(head.lstrip("#").split(), row.split()))
+              lines += ["", f"Best-fit chi2 (minimizer): {float(vals['chi2']):.2f}"]
+          lines += ["", f"To continue: run the workflow again with resume_run_id = {os.environ.get('GITHUB_RUN_ID')}"]
           text = "\n".join(lines) + "\n"
           print(text)
           open(out, "w").write(text)
