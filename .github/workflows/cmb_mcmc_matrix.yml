@@ -1,208 +1,298 @@
-name: Quantum Horizon Max-Precision CMB + BAO + SN MCMC
+name: CMB MCMC matrix
 
 on:
   workflow_dispatch:
     inputs:
       max_samples:
-        description: 'Max MCMC samples per chain (12000 = max precision, 800 = fast check)'
+        description: 'Max MCMC samples per chain (12000 = publication grade, 800 = fast check)'
         required: true
         default: '12000'
+        type: string
       r_minus_1:
-        description: 'Gelman-Rubin convergence stop threshold (0.01 = publication grade)'
+        description: 'Gelman-Rubin R-1 convergence stop threshold'
         required: true
         default: '0.01'
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
-  run_max_mcmc:
-    name: Max MCMC (${{ matrix.model }})
+  mcmc:
+    name: MCMC ${{ matrix.model }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
         model: [LCDM, v3a, v4a]
+    env:
+      QH_MODEL_MODE: ${{ matrix.model }}
+      MODEL: ${{ matrix.model }}
+      MAX_SAMPLES: ${{ inputs.max_samples }}
+      R_MINUS_1: ${{ inputs.r_minus_1 }}
+      CLASS_TAG: v3.4.5
+      OMP_NUM_THREADS: '1'
+      MPLBACKEND: Agg
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install compilers, OpenMPI, and scientific libraries
+      - name: System packages
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential gfortran libopenmpi-dev openmpi-bin git wget
 
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Clone & compile CLASS with zero-parameter v3a/v4a horizon patch
+      - name: Python packages
         run: |
-          pip install --upgrade pip numpy scipy cython cobaya getdist matplotlib pyyaml
-          python - << 'EOF'
-          import subprocess
-          repo = "https://" + "https://github.com" + "lesgourg/class_public.git"
-          subprocess.run(["git", "clone", "--depth", "1", repo], check=True)
+          python -m pip install --upgrade pip
+          pip install numpy scipy cython setuptools wheel mpi4py cobaya==3.6.2 getdist matplotlib pyyaml
 
-          with open("class_public/source/background.c", "r") as f:
-              code = f.read()
+      - name: Clone CLASS
+        run: git clone --depth 1 --branch "$CLASS_TAG" https://github.com/lesgourg/class_public.git
 
-          patch = """
-            double z_qh = pba->a_today / a - 1.0;
-            double Om_qh = pba->Omega0_cdm + pba->Omega0_b;
-            double qh_mode = pba->Omega0_dcdmdr; /* 0.0=LCDM, 1.0=v3a, 2.0=v4a */
-            if (qh_mode > 0.5 && qh_mode < 1.5) {
-              rho_tot += pba->Omega0_lambda * (Om_qh / 3.0) * log1p(z_qh);
-            } else if (qh_mode > 1.5) {
-              rho_tot += pba->Omega0_lambda * (Om_qh / 3.0) * (z_qh / (1.0 + z_qh));
+      - name: Patch CLASS background
+        run: |
+          cat > patch_class.py << 'PY'
+          from pathlib import Path
+
+          path = Path("class_public/source/background.c")
+          src = path.read_text()
+
+          # Must run BEFORE H and H' are computed, otherwise H(z) does not change.
+          anchor = "  pvecback[pba->index_bg_H] = sqrt(rho_tot-pba->K/a/a);"
+          assert src.count(anchor) == 1, "anchor not found exactly once"
+
+          block = r'''  /* quantum-horizon patch: no additional free parameters */
+            {
+              const char * qh_env = getenv("QH_MODEL_MODE");
+              const char * qh_mode = (qh_env == NULL) ? "LCDM" : qh_env;
+              double z_qh = 1./a - 1.;   /* a is a/a_0 */
+              double Om_qh = pba->Omega0_cdm + pba->Omega0_b;
+              /* CLASS densities carry a factor H0^2 */
+              double A_qh = pba->H0 * pba->H0 * pba->Omega0_lambda * (Om_qh / 3.0);
+              double rho_qh = 0., p_qh = 0., dp_qh = 0.;
+
+              if (strcmp(qh_mode, "v3a") == 0) {
+                rho_qh = A_qh * log1p(z_qh);
+                p_qh = -rho_qh + A_qh / 3.;          /* energy conservation */
+                dp_qh = A_qh;                        /* dp/dln(a) */
+              }
+              else if (strcmp(qh_mode, "v4a") == 0) {
+                rho_qh = A_qh * (z_qh / (1. + z_qh));
+                p_qh = -rho_qh + A_qh * a / 3.;
+                dp_qh = 4. * A_qh * a / 3.;
+              }
+              else {
+                class_test(strcmp(qh_mode, "LCDM") != 0,
+                           pba->error_message,
+                           "unknown QH_MODEL_MODE '%s'", qh_mode);
+              }
+              rho_tot += rho_qh;
+              p_tot += p_qh;
+              dp_dloga += dp_qh;
             }
-          """
-          target = "pvecback[pba->index_bg_rho_crit] = rho_tot;"
-          assert target in code, "Target line not found in background.c"
-          code = code.replace(target, patch + "\n  " + target, 1)
-          with open("class_public/source/background.c", "w") as f:
-              f.write(code)
-          EOF
-          make -C class_public -j4
-          pip install ./class_public/python
 
-      - name: Install Planck CMB + Lensing + DESI DR2 + Pantheon+ datasets
+          '''
+          src = src.replace(anchor, block + anchor)
+          src = src.replace('#include "background.h"',
+                            '#include "background.h"\n#include <stdlib.h>\n#include <string.h>', 1)
+          path.write_text(src)
+          print("background.c patched")
+          PY
+          python patch_class.py
+
+      - name: Build CLASS and classy
         run: |
-          cobaya-install planck_2018_lowl.TT planck_2018_lowl.EE planck_2018_highl_plik.TTTEEE_lite planck_2018_lensing.clik bao.desi_dr2 sn.pantheonplus -p ./packages
+          make -C class_public -j4 class
+          pip install ./class_public
 
-      - name: Compute exact CMB multipole spectra (TT, TE, EE) & run 4-chain MPI MCMC
+      - name: Verify patch and compute CMB spectra
         run: |
           mkdir -p chains
-          python - << 'EOF'
-          import yaml
+          cat > spectra.py << 'PY'
+          import os, subprocess, sys
           import numpy as np
           import matplotlib.pyplot as plt
           from classy import Class
 
-          model = "${{ matrix.model }}"
-          qh_flag = {"LCDM": 0.0, "v3a": 1.0, "v4a": 2.0}[model]
-          max_samp = int("${{ github.event.inputs.max_samples }}")
-          r_stop = float("${{ github.event.inputs.r_minus_1 }}")
+          model = os.environ["QH_MODEL_MODE"]
+          h, omega_b, omega_cdm = 0.6736, 0.02237, 0.1200
+          base = dict(h=h, omega_b=omega_b, omega_cdm=omega_cdm, A_s=2.1e-9,
+                      n_s=0.9649, tau_reio=0.0544, N_ur=2.0308, N_ncdm=1, m_ncdm=0.06)
 
-          # 1. Okamzity vypocet presneho spektra CMB (l = 2..2500) pred spustenim MCMC
-          cosmo = Class()
-          cosmo.set({
-              "output": "tCl,pCl,lCl",
-              "lensing": "yes",
-              "l_max_scalars": 2500,
-              "omega_b": 0.02237,
-              "omega_cdm": 0.1200,
-              "H0": 67.89,
-              "A_s": 2.100e-9,
-              "n_s": 0.9649,
-              "tau_reio": 0.0544,
-              "Omega_dcdmdr": qh_flag,
-              "non linear": "halofit",
-          })
-          cosmo.compute()
-          cls = cosmo.lensed_cl(2500)
-          ell = cls["ell"][2:]
-          factor = ell * (ell + 1) / (2.0 * np.pi) * (2.7255e6**2)
-          np.savetxt(
-              f"chains/cmb_cl_{model}.txt",
-              np.column_stack([ell, factor * cls["tt"][2:], factor * cls["te"][2:], factor * cls["ee"][2:]]),
-              header="ell  D_ell_TT[uK^2]  D_ell_TE[uK^2]  D_ell_EE[uK^2]",
-          )
-          plt.figure(figsize=(8, 4.5))
-          plt.plot(ell, factor * cls["tt"][2:], label=f"{model} CMB TT")
-          plt.xlabel("Multipole l")
-          plt.ylabel("D_l^TT [uK^2]")
-          plt.title(f"CMB Temperature Power Spectrum ({model})")
-          plt.grid(alpha=0.3)
-          plt.legend()
+          if "--hubble" in sys.argv:
+              c = Class(); c.set(base); c.compute()
+              print(c.Hubble(1.0))
+              sys.exit()
+
+          c = Class()
+          c.set({**base, "output": "tCl,pCl,lCl,mPk", "l_max_scalars": 2500,
+                 "lensing": "yes", "non linear": "halofit"})
+          c.compute()
+
+          # Check that H(z=1) differs from LCDM by exactly the requested term
+          ref = float(subprocess.check_output(
+              [sys.executable, __file__, "--hubble"],
+              env={**os.environ, "QH_MODEL_MODE": "LCDM"}, text=True).split()[-1])
+          H0 = c.Hubble(0.0)
+          shape = {"LCDM": 0.0, "v3a": np.log(2.0), "v4a": 0.5}[model]
+          Om = (omega_b + omega_cdm) / h**2
+          measured = (c.Hubble(1.0)**2 - ref**2) / H0**2
+          OL = c.get_current_derived_parameters(["Omega_Lambda"])["Omega_Lambda"]
+          expected = OL * Om / 3.0 * shape
+          print(f"Delta E^2(z=1): measured={measured:.6f} expected={expected:.6f}")
+          assert abs(measured - expected) < 1e-5, "CLASS patch check failed"
+
+          cl = c.lensed_cl(2500)
+          ell = cl["ell"][2:]
+          fac = ell * (ell + 1) / (2 * np.pi) * (c.T_cmb() * 1e6)**2
+          tt, te, ee = (cl[k][2:] * fac for k in ("tt", "te", "ee"))
+          np.savetxt(f"chains/cmb_cl_{model}.txt", np.column_stack([ell, tt, te, ee]),
+                     header="ell D_TT D_TE D_EE [muK^2]")
+          plt.figure(figsize=(9, 5))
+          plt.plot(ell, tt)
+          plt.xlabel(r"$\ell$"); plt.ylabel(r"$D_\ell^{TT}$ [$\mu$K$^2$]")
+          plt.title(f"{model} (fixed fiducial parameters)")
           plt.tight_layout()
-          plt.savefig(f"chains/cmb_tt_{model}.png", dpi=180)
-          cosmo.struct_cleanup()
-          cosmo.empty()
+          plt.savefig(f"chains/cmb_tt_{model}.png", dpi=150)
+          PY
+          python spectra.py
 
-          # 2. Konfiguracia maximalneho 4-retazcoveho MPI MCMC
+      - name: Install likelihoods
+        run: |
+          if python -c "from cobaya.component import get_component_class as g; g('bao.desi_dr2', kind='likelihood')"; then
+            BAO=bao.desi_dr2
+          else
+            echo "::warning::bao.desi_dr2 not available, falling back to DESI 2024 (DR1)"
+            BAO=bao.desi_2024_bao_all
+          fi
+          echo "BAO_LIKE=$BAO" >> "$GITHUB_ENV"
+          cobaya-install -p ./packages \
+            planck_2018_lowl.TT planck_2018_lowl.EE \
+            planck_2018_highl_plik.TTTEEE_lite planck_2018_lensing.clik \
+            "$BAO" sn.pantheonplus
+
+      - name: Generate run_cfg.yaml
+        run: |
+          cat > make_cfg.py << 'PY'
+          import os, yaml
+
+          def sampled(lo, hi, loc, scale, prop, latex):
+              return {"prior": {"min": lo, "max": hi},
+                      "ref": {"dist": "norm", "loc": loc, "scale": scale},
+                      "proposal": prop, "latex": latex}
+
+          likes = ["planck_2018_lowl.TT", "planck_2018_lowl.EE",
+                   "planck_2018_highl_plik.TTTEEE_lite", "planck_2018_lensing.clik",
+                   os.environ["BAO_LIKE"], "sn.pantheonplus"]
+
           cfg = {
-              "theory": {
-                  "classy": {
-                      "extra_args": {
-                          "Omega_dcdmdr": qh_flag,
-                          "non linear": "halofit",
-                          "l_max_scalars": 2500,
-                      }
-                  }
-              },
-              "likelihood": {
-                  "planck_2018_lowl.TT": None,
-                  "planck_2018_lowl.EE": None,
-                  "planck_2018_highl_plik.TTTEEE_lite": None,
-                  "planck_2018_lensing.clik": None,
-                  "bao.desi_dr2": None,
-                  "sn.pantheonplus": None,
-              },
+              "packages_path": "./packages",
+              "output": f"chains/mcmc_{os.environ['MODEL']}",
+              "likelihood": {name: None for name in likes},
+              "theory": {"classy": {"path": "global", "extra_args": {
+                  "non linear": "halofit", "N_ur": 2.0308,
+                  "N_ncdm": 1, "m_ncdm": 0.06}}},
               "params": {
-                  "omega_b": {"prior": {"min": 0.019, "max": 0.025}, "ref": 0.02237, "proposal": 0.00015},
-                  "omega_cdm": {"prior": {"min": 0.095, "max": 0.145}, "ref": 0.1200, "proposal": 0.001},
-                  "H0": {"prior": {"min": 60.0, "max": 75.0}, "ref": 67.89, "proposal": 0.35},
-                  "logA": {"prior": {"min": 2.6, "max": 3.5}, "ref": 3.044, "proposal": 0.01},
-                  "n_s": {"prior": {"min": 0.90, "max": 1.05}, "ref": 0.965, "proposal": 0.004},
-                  "tau_reio": {"prior": {"min": 0.01, "max": 0.12}, "ref": 0.054, "proposal": 0.006},
+                  "omega_b": sampled(0.005, 0.1, 0.02237, 0.0001, 0.0001, r"\Omega_b h^2"),
+                  "omega_cdm": sampled(0.001, 0.99, 0.120, 0.001, 0.0006, r"\Omega_c h^2"),
+                  "H0": sampled(40, 100, 67.4, 0.5, 0.3, "H_0"),
+                  "logA": {**sampled(1.61, 3.91, 3.045, 0.01, 0.01, r"\ln(10^{10}A_s)"),
+                           "drop": True},
+                  "A_s": {"value": "lambda logA: 1e-10*np.exp(logA)", "latex": "A_s"},
+                  "n_s": sampled(0.8, 1.2, 0.965, 0.004, 0.003, "n_s"),
+                  "tau_reio": sampled(0.01, 0.8, 0.055, 0.006, 0.004, r"\tau"),
                   "Omega_m": {"latex": r"\Omega_m"},
                   "sigma8": {"latex": r"\sigma_8"},
-                  "S8": {"derived": "lambda sigma8, Omega_m: sigma8*(Omega_m/0.3)**0.5", "latex": r"S_8"},
+                  "S8": {"derived": "lambda sigma8, Omega_m: sigma8*np.sqrt(Omega_m/0.3)",
+                         "latex": "S_8"},
               },
-              "sampler": {
-                  "mcmc": {
-                      "Rminus1_stop": r_stop,
-                      "Rminus1_cl_stop": 0.15,
-                      "max_samples": max_samp,
-                      "learn_proposal": True,
-                      "measure_speeds": True,
-                      "drag": True,
-                  }
-              },
-              "packages_path": "./packages",
-              "output": f"chains/mcmc_{model}",
+              "sampler": {"mcmc": {
+                  "max_samples": int(os.environ["MAX_SAMPLES"]),
+                  "Rminus1_stop": float(os.environ["R_MINUS_1"]),
+                  "drag": True,
+                  "learn_proposal": True,
+              }},
           }
           with open("run_cfg.yaml", "w") as f:
-              yaml.dump(cfg, f)
-          EOF
-          mpirun --allow-run-as-root -np 4 cobaya-run run_cfg.yaml
+              yaml.safe_dump(cfg, f, sort_keys=False)
+          PY
+          python make_cfg.py
+          cp run_cfg.yaml "chains/run_cfg_${MODEL}.yaml"
 
-      - name: Summarize posteriors & generate corner plot
+      - name: Run 4-chain MCMC
+        run: |
+          # Stop early enough to leave time for post-processing and upload
+          set +e
+          timeout --signal=INT --kill-after=2m 270m \
+            mpirun --allow-run-as-root --oversubscribe -np 4 \
+              -x QH_MODEL_MODE -x OMP_NUM_THREADS \
+              cobaya-run run_cfg.yaml
+          code=$?
+          set -e
+          if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+            echo "::warning::Time limit reached. Chains are partial; check R-1 in the summary."
+          elif [ "$code" -ne 0 ]; then
+            exit "$code"
+          fi
+
+      - name: GetDist summary and corner plot
         if: always()
         run: |
-          python - << 'EOF'
-          import glob
-          from getdist.mcsamples import loadMCSamples
-          import getdist.plots as gdplt
+          mkdir -p chains
+          cat > post.py << 'PY'
+          import os, glob
+          import yaml
+          from getdist import loadMCSamples, plots
 
-          model = "${{ matrix.model }}"
-          if glob.glob(f"chains/mcmc_{model}.*.txt"):
-              samples = loadMCSamples(f"chains/mcmc_{model}", settings={"ignore_rows": 0.3})
-              stats = samples.getMargeStats()
-              best = samples.getBestFit()
-              chi2_min = 2.0 * best.logLike
+          model = os.environ["MODEL"]
+          root = os.path.abspath(f"chains/mcmc_{model}")
+          out = f"chains/summary_{model}.md"
 
-              lines = [
-                  f"### Max-Precision MCMC Summary: {model}",
-                  f"- **Best-fit chi2 (Planck + DESI DR2 + Pantheon+):** `{chi2_min:.2f}`",
-                  f"- **Omega_m:** `{stats.parWithName('Omega_m').mean:.4f} +- {stats.parWithName('Omega_m').err:.4f}`",
-                  f"- **H0 [km/s/Mpc]:** `{stats.parWithName('H0').mean:.2f} +- {stats.parWithName('H0').err:.2f}`",
-                  f"- **S8:** `{stats.parWithName('S8').mean:.4f} +- {stats.parWithName('S8').err:.4f}`",
-              ]
-              summary = "\n".join(lines)
-              print(summary)
-              with open(f"chains/summary_{model}.md", "w") as f:
-                  f.write(summary + "\n")
+          if not glob.glob(root + ".*.txt"):
+              open(out, "w").write(f"# {model}\n\nNo chains were produced.\n")
+              raise SystemExit(0)
 
-              g = gdplt.get_subplot_plotter()
-              g.triangle_plot([samples], ["Omega_m", "H0", "S8"], filled=True)
-              g.export(f"chains/corner_{model}.png")
-          EOF
+          s = loadMCSamples(root, settings={"ignore_rows": 0.3})
 
-      - name: Upload CMB spectra, MCMC chains, and plots
+          converged, r1 = False, "not available"
+          if os.path.exists(root + ".checkpoint"):
+              ck = yaml.safe_load(open(root + ".checkpoint"))
+              mc = ck.get("sampler", {}).get("mcmc", {})
+              converged, r1 = mc.get("converged", False), mc.get("Rminus1_last", r1)
+
+          names = s.getParamNames().list()
+          chi2 = s.samples[:, names.index("chi2")].min()
+
+          lines = [f"# {model}", "",
+                   f"- Converged: **{'yes' if converged else 'NO - do not quote these results'}**",
+                   f"- Last R-1: {r1} (target {os.environ['R_MINUS_1']})",
+                   f"- Lowest chi2 found in the chains (not a minimizer result): {chi2:.2f}",
+                   "", "| Parameter | Mean | 1 sigma |", "|---|---|---|"]
+          for p in ("Omega_m", "H0", "S8"):
+              lines.append(f"| {p} | {s.mean(p):.5f} | {s.std(p):.5f} |")
+          text = "\n".join(lines) + "\n"
+          print(text)
+          open(out, "w").write(text)
+
+          g = plots.get_subplot_plotter()
+          g.triangle_plot([s], ["Omega_m", "H0", "S8", "omega_b", "n_s", "tau_reio"],
+                          filled=True, legend_labels=[model])
+          g.export(f"chains/corner_{model}.png")
+          PY
+          python post.py
+          cat "chains/summary_${MODEL}.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: max-mcmc-results-${{ matrix.model }}
           path: chains/
+          if-no-files-found: warn
