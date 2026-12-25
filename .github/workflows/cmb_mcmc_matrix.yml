@@ -1,0 +1,208 @@
+name: Quantum Horizon Max-Precision CMB + BAO + SN MCMC
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_samples:
+        description: 'Max MCMC samples per chain (12000 = max precision, 800 = fast check)'
+        required: true
+        default: '12000'
+      r_minus_1:
+        description: 'Gelman-Rubin convergence stop threshold (0.01 = publication grade)'
+        required: true
+        default: '0.01'
+
+jobs:
+  run_max_mcmc:
+    name: Max MCMC (${{ matrix.model }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [LCDM, v3a, v4a]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install compilers, OpenMPI, and scientific libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gfortran libopenmpi-dev openmpi-bin git wget
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Clone & compile CLASS with zero-parameter v3a/v4a horizon patch
+        run: |
+          pip install --upgrade pip numpy scipy cython cobaya getdist matplotlib pyyaml
+          python - << 'EOF'
+          import subprocess
+          repo = "https://" + "https://github.com" + "lesgourg/class_public.git"
+          subprocess.run(["git", "clone", "--depth", "1", repo], check=True)
+
+          with open("class_public/source/background.c", "r") as f:
+              code = f.read()
+
+          patch = """
+            double z_qh = pba->a_today / a - 1.0;
+            double Om_qh = pba->Omega0_cdm + pba->Omega0_b;
+            double qh_mode = pba->Omega0_dcdmdr; /* 0.0=LCDM, 1.0=v3a, 2.0=v4a */
+            if (qh_mode > 0.5 && qh_mode < 1.5) {
+              rho_tot += pba->Omega0_lambda * (Om_qh / 3.0) * log1p(z_qh);
+            } else if (qh_mode > 1.5) {
+              rho_tot += pba->Omega0_lambda * (Om_qh / 3.0) * (z_qh / (1.0 + z_qh));
+            }
+          """
+          target = "pvecback[pba->index_bg_rho_crit] = rho_tot;"
+          assert target in code, "Target line not found in background.c"
+          code = code.replace(target, patch + "\n  " + target, 1)
+          with open("class_public/source/background.c", "w") as f:
+              f.write(code)
+          EOF
+          make -C class_public -j4
+          pip install ./class_public/python
+
+      - name: Install Planck CMB + Lensing + DESI DR2 + Pantheon+ datasets
+        run: |
+          cobaya-install planck_2018_lowl.TT planck_2018_lowl.EE planck_2018_highl_plik.TTTEEE_lite planck_2018_lensing.clik bao.desi_dr2 sn.pantheonplus -p ./packages
+
+      - name: Compute exact CMB multipole spectra (TT, TE, EE) & run 4-chain MPI MCMC
+        run: |
+          mkdir -p chains
+          python - << 'EOF'
+          import yaml
+          import numpy as np
+          import matplotlib.pyplot as plt
+          from classy import Class
+
+          model = "${{ matrix.model }}"
+          qh_flag = {"LCDM": 0.0, "v3a": 1.0, "v4a": 2.0}[model]
+          max_samp = int("${{ github.event.inputs.max_samples }}")
+          r_stop = float("${{ github.event.inputs.r_minus_1 }}")
+
+          # 1. Okamzity vypocet presneho spektra CMB (l = 2..2500) pred spustenim MCMC
+          cosmo = Class()
+          cosmo.set({
+              "output": "tCl,pCl,lCl",
+              "lensing": "yes",
+              "l_max_scalars": 2500,
+              "omega_b": 0.02237,
+              "omega_cdm": 0.1200,
+              "H0": 67.89,
+              "A_s": 2.100e-9,
+              "n_s": 0.9649,
+              "tau_reio": 0.0544,
+              "Omega_dcdmdr": qh_flag,
+              "non linear": "halofit",
+          })
+          cosmo.compute()
+          cls = cosmo.lensed_cl(2500)
+          ell = cls["ell"][2:]
+          factor = ell * (ell + 1) / (2.0 * np.pi) * (2.7255e6**2)
+          np.savetxt(
+              f"chains/cmb_cl_{model}.txt",
+              np.column_stack([ell, factor * cls["tt"][2:], factor * cls["te"][2:], factor * cls["ee"][2:]]),
+              header="ell  D_ell_TT[uK^2]  D_ell_TE[uK^2]  D_ell_EE[uK^2]",
+          )
+          plt.figure(figsize=(8, 4.5))
+          plt.plot(ell, factor * cls["tt"][2:], label=f"{model} CMB TT")
+          plt.xlabel("Multipole l")
+          plt.ylabel("D_l^TT [uK^2]")
+          plt.title(f"CMB Temperature Power Spectrum ({model})")
+          plt.grid(alpha=0.3)
+          plt.legend()
+          plt.tight_layout()
+          plt.savefig(f"chains/cmb_tt_{model}.png", dpi=180)
+          cosmo.struct_cleanup()
+          cosmo.empty()
+
+          # 2. Konfiguracia maximalneho 4-retazcoveho MPI MCMC
+          cfg = {
+              "theory": {
+                  "classy": {
+                      "extra_args": {
+                          "Omega_dcdmdr": qh_flag,
+                          "non linear": "halofit",
+                          "l_max_scalars": 2500,
+                      }
+                  }
+              },
+              "likelihood": {
+                  "planck_2018_lowl.TT": None,
+                  "planck_2018_lowl.EE": None,
+                  "planck_2018_highl_plik.TTTEEE_lite": None,
+                  "planck_2018_lensing.clik": None,
+                  "bao.desi_dr2": None,
+                  "sn.pantheonplus": None,
+              },
+              "params": {
+                  "omega_b": {"prior": {"min": 0.019, "max": 0.025}, "ref": 0.02237, "proposal": 0.00015},
+                  "omega_cdm": {"prior": {"min": 0.095, "max": 0.145}, "ref": 0.1200, "proposal": 0.001},
+                  "H0": {"prior": {"min": 60.0, "max": 75.0}, "ref": 67.89, "proposal": 0.35},
+                  "logA": {"prior": {"min": 2.6, "max": 3.5}, "ref": 3.044, "proposal": 0.01},
+                  "n_s": {"prior": {"min": 0.90, "max": 1.05}, "ref": 0.965, "proposal": 0.004},
+                  "tau_reio": {"prior": {"min": 0.01, "max": 0.12}, "ref": 0.054, "proposal": 0.006},
+                  "Omega_m": {"latex": r"\Omega_m"},
+                  "sigma8": {"latex": r"\sigma_8"},
+                  "S8": {"derived": "lambda sigma8, Omega_m: sigma8*(Omega_m/0.3)**0.5", "latex": r"S_8"},
+              },
+              "sampler": {
+                  "mcmc": {
+                      "Rminus1_stop": r_stop,
+                      "Rminus1_cl_stop": 0.15,
+                      "max_samples": max_samp,
+                      "learn_proposal": True,
+                      "measure_speeds": True,
+                      "drag": True,
+                  }
+              },
+              "packages_path": "./packages",
+              "output": f"chains/mcmc_{model}",
+          }
+          with open("run_cfg.yaml", "w") as f:
+              yaml.dump(cfg, f)
+          EOF
+          mpirun --allow-run-as-root -np 4 cobaya-run run_cfg.yaml
+
+      - name: Summarize posteriors & generate corner plot
+        if: always()
+        run: |
+          python - << 'EOF'
+          import glob
+          from getdist.mcsamples import loadMCSamples
+          import getdist.plots as gdplt
+
+          model = "${{ matrix.model }}"
+          if glob.glob(f"chains/mcmc_{model}.*.txt"):
+              samples = loadMCSamples(f"chains/mcmc_{model}", settings={"ignore_rows": 0.3})
+              stats = samples.getMargeStats()
+              best = samples.getBestFit()
+              chi2_min = 2.0 * best.logLike
+
+              lines = [
+                  f"### Max-Precision MCMC Summary: {model}",
+                  f"- **Best-fit chi2 (Planck + DESI DR2 + Pantheon+):** `{chi2_min:.2f}`",
+                  f"- **Omega_m:** `{stats.parWithName('Omega_m').mean:.4f} +- {stats.parWithName('Omega_m').err:.4f}`",
+                  f"- **H0 [km/s/Mpc]:** `{stats.parWithName('H0').mean:.2f} +- {stats.parWithName('H0').err:.2f}`",
+                  f"- **S8:** `{stats.parWithName('S8').mean:.4f} +- {stats.parWithName('S8').err:.4f}`",
+              ]
+              summary = "\n".join(lines)
+              print(summary)
+              with open(f"chains/summary_{model}.md", "w") as f:
+                  f.write(summary + "\n")
+
+              g = gdplt.get_subplot_plotter()
+              g.triangle_plot([samples], ["Omega_m", "H0", "S8"], filled=True)
+              g.export(f"chains/corner_{model}.png")
+          EOF
+
+      - name: Upload CMB spectra, MCMC chains, and plots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: max-mcmc-results-${{ matrix.model }}
+          path: chains/
