@@ -1,0 +1,554 @@
+% =====================================================================
+% Quantum Horizon Cosmology -- draft manuscript (astro-ph.CO)
+% Compile:  latexmk -pdf manuscript_quantum_horizon.tex
+% BEFORE SUBMISSION
+%  [ ] check why the minimiser chi2 exceeds the lowest chain chi2
+%  [ ] add ORCID
+%  [ ] re-run the SPARC script and confirm the quoted scatter
+%  [ ] check every reference against ADS/INSPIRE
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,microtype}
+\usepackage[hidelinks]{hyperref}
+
+% ---------- converged MCMC results (R-1 < 0.02) ----------
+\newcommand{\RstopUsed}{0.02}
+\newcommand{\LRm}{0.0107}
+\newcommand{\ARm}{0.0142}
+\newcommand{\BRm}{0.0082}
+\newcommand{\LOm}{$0.3022\pm0.0037$}
+\newcommand{\AOm}{$0.3074\pm0.0038$}
+\newcommand{\BOm}{$0.3063\pm0.0037$}
+\newcommand{\LHz}{$68.31\pm0.29$}
+\newcommand{\AHz}{$67.59\pm0.29$}
+\newcommand{\BHz}{$67.76\pm0.29$}
+\newcommand{\LSe}{$0.8102\pm0.0083$}
+\newcommand{\ASe}{$0.8104\pm0.0085$}
+\newcommand{\BSe}{$0.8106\pm0.0085$}
+\newcommand{\LChi}{2432.53}
+\newcommand{\AChi}{2432.32}
+\newcommand{\BChi}{2431.04}
+\newcommand{\LMin}{2430.99}
+\newcommand{\AMin}{2430.65}
+\newcommand{\BMin}{2430.00}
+\newcommand{\ADchi}{$-0.21$}
+\newcommand{\BDchi}{$-1.49$}
+
+\newcommand{\lcdm}{$\Lambda$CDM}
+\newcommand{\Om}{\Omega_{m0}}
+\newcommand{\OL}{\Omega_{\Lambda}}
+
+\title{Quantum Horizon Cosmology: a fixed-coefficient logarithmic dark-energy
+ansatz, its consistency conditions, and its tests\\[4pt]
+\large Primary category: astro-ph.CO}
+\author{Sebasti\'an Anderko\thanks{Independent Researcher, Slovakia.
+ORCID: \textsc{[to be added]}.}}
+\date{Draft of 26 December 2026}
+
+\setlength{\emergencystretch}{3em}
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study a two-member family of spatially flat dark-energy backgrounds,
+$E^2(z)=\Om(1+z)^3+(1-\Om)[1+Kf(z)]$, with $f=\ln(1+z)$ (v3a) or
+$f=z/(1+z)$ (v4a) and the coefficient fixed to $K=\Om/3$. The value of $K$ is
+a postulate motivated by horizon thermodynamics, not a derivation. We give the
+canonical scalar-field reconstruction, the linear perturbation system, and
+state where the construction fails: a universal horizon-entropy function
+cannot produce $K=\Om/3$, and a classical modified-gravity version of the
+associated galactic relation conflicts with the Cassini quadrupole bound.
+The models are confronted with Planck 2018, DESI DR2 BAO and Pantheon+ using
+CLASS and Cobaya (Gelman--Rubin $R-1<0.02$). Relative to \lcdm, the best-fit
+$\chi^2$ changes by $-0.21$ (v3a) and $-1.49$ (v4a): the data show no
+significant preference for any of the three models. v3a and v4a give a lower
+$H_0$ than \lcdm{} and essentially the same $S_8$. A separate simplified
+compressed-likelihood fit gives $K=0.046\pm0.077$ for the logarithmic shape, compatible with both
+\lcdm{} and $K=\Om/3$. Predictions for later data releases were deposited in
+advance of those releases. Code:
+\url{https://github.com/sebanander-wq/quantum-horizon-cosmology}; deposit:
+\href{https://doi.org/10.5281/zenodo.25597636}{10.5281/zenodo.25597636}.
+\end{abstract}
+
+\noindent\textbf{Status tags:} [L] literature; [O] derived or computed in this
+work; [P] postulate.
+
+% =====================================================================
+\section{Introduction}
+The flat \lcdm{} model describes the cosmic microwave background (CMB)
+well~\cite{Planck2018VI}, but several comparisons remain debated. The local
+distance ladder gives $H_0=73.04\pm1.04$~km\,s$^{-1}$\,Mpc$^{-1}$~\cite{Riess2022},
+above the CMB-inferred value near 67.4. Weak-lensing measurements of
+$S_8=\sigma_8(\Omega_m/0.3)^{1/2}$ have in several analyses fallen below the
+CMB prediction. DESI DR2 baryon acoustic oscillations (BAO), combined with CMB
+and supernovae, prefer evolving dark energy over a cosmological constant at a
+significance that depends on the supernova sample~\cite{DESIDR2}.
+
+Horizon thermodynamics offers a route to the Friedmann
+equations~\cite{Bekenstein1973,Hawking1975,GibbonsHawking1977,Jacobson1995,CaiKim2005},
+which motivates asking whether horizon considerations could also fix a small
+departure from a constant dark-energy density. We examine one such ansatz and
+report both the tests it passes and the obstructions found. The family studied
+here has $w\ge-1$ for $z\ge0$; it cannot reproduce a phantom crossing and it
+does not relieve the $H_0$ discrepancy.
+
+\paragraph{Model selection.} The v3a form was adopted after earlier variants
+(v1, v1a, v1b, v2; Appendix~\ref{app:history}) had been confronted with data.
+Comparisons with data already public at that time are therefore not blind.
+Only comparisons with data released after the deposit can be treated as
+predictions.
+
+% =====================================================================
+\section{Theoretical framework}
+\subsection{Background envelope}
+With $E\equiv H/H_0$,
+\begin{equation}
+E^2(z)=\Om(1+z)^3+(1-\Om)\,[1+Kf(z)],\qquad
+f=\begin{cases}\ln(1+z) & \text{(v3a)}\\ z/(1+z) & \text{(v4a)}\end{cases}
+\label{eq:envelope}
+\end{equation}
+Radiation and neutrino contributions are omitted here for clarity but included
+in the numerical code. In the code $\Om$ in $K$ denotes CDM plus baryons.
+The postulate [P] is
+\begin{equation}
+\eta_0\equiv K=\Om/3 ,
+\end{equation}
+while $K=0$ is flat \lcdm. Energy conservation gives [O]
+\begin{equation}
+w(z)=-1+\frac{(1+z)Kf'(z)}{3[1+Kf(z)]},\qquad w(0)=-1+\frac{K}{3}.
+\end{equation}
+For $\Om=0.3176$, $w(0)\simeq-0.965$ for both shapes.
+
+\subsection{What horizon entropy does and does not give}
+For an apparent-horizon entropy $S/k_B=A/4\ell_P^2+s(A)$, with
+$A=4\pi c^2/H^2$, the Cai--Kim relation yields [L]
+\begin{equation}
+\dot H\left[1+4\ell_P^2 s'(A)\right]=-4\pi G(\rho+p/c^2).
+\end{equation}
+A logarithmic correction is suppressed by $\sim10^{-122}$; a term
+$\propto\sqrt{A}$ produces a correction $\propto H^3$ to $H^2$; a term
+$\propto A^{3/2}$ produces one linear in $H$, the DGP family. None yields v3a
+with a universal coefficient. Writing $\kappa_G=8\pi G/3$, v3a is exactly [O]
+\begin{equation}
+H^2=\kappa_G\rho_m+C+B\ln(\rho_m/\rho_*),\qquad
+B=\tfrac13 H_0^2(1-\Om)K .
+\label{eq:B}
+\end{equation}
+If $K=\Om/3$, then $B$ is built from present-day densities. An observer who
+applies the same rule at another epoch obtains a different theory (e.g.\ a
+value of $B$ larger by a factor 2.6 at $z=1$). Equivalently, for fixed $B$,
+moving the reference epoch to $z_1$ changes $K$ into
+$K_1=K/[1+K\ln(1+z_1)]$. Hence $K=\Om/3$ does not follow from a universal
+entropy function of the horizon area. It remains [P].
+
+\subsection{Canonical scalar field}
+A minimally coupled field with $\mathcal L=X-V(\varphi)$,
+$X=-\tfrac12(\partial\varphi)^2$, reproduces any background with $w\ge-1$
+[L]~\cite{Saini2000}. With $M$ the reduced Planck mass,
+$\rho_\Lambda=3M^2H_0^2(1-\Om)$ and $\hbar=c=1$, v3a requires [O]
+\begin{align}
+X&=\rho_\Lambda K/6=\text{const}, &
+\dot\varphi^2&=\rho_\Lambda K/3,\\
+V(z)&=\rho_\Lambda\left[1+K\ln(1+z)-K/6\right].
+\end{align}
+For v4a, $X=\rho_\Lambda K/[6(1+z)]$. The potential
+\begin{equation}
+V(\varphi)=V_*-\kappa\ln\varphi,\qquad \kappa=\tfrac23 K\rho_\Lambda
+\end{equation}
+has, in the matter era, the solution $\dot\varphi=$ const with the v3a value.
+Setting $u=\varphi/\varphi_{\rm tr}$ and $N=\ln t$ gives
+$u_{NN}+3u_N+2u-2/u=0$, whose linearisation has roots $-1.5\pm1.32\,i$: the
+solution is an attractor [O]. At late times it is an approximation to v3a; in a
+numerical integration $H(z)$ agrees to 0.18\% for $z<3$, with $w(0)=-0.975$.
+The amplitude $\kappa$ is not predicted [P].
+
+The theory has no ghost ($X>0$), $c_s^2=1$, $c_T=c$, and in the
+effective-field-theory notation~\cite{BelliniSawicki2014}
+$\alpha_T=\alpha_M=\alpha_B=0$, $\alpha_K=6X/(3M^2H^2)$. These statements and
+$w\ge-1$ hold for $z\ge0$. In the far future $\rho_{\rm DE}$ crosses zero (at
+scale factor $a\approx1.3\times10^4$ for v3a and $a\approx10$ for v4a), where
+$w$ diverges; the ansatz is not valid there.
+
+\subsection{Laboratory test: gravitationally mediated entanglement}
+For two masses $m$ separated by $d$ in the Bose--Marletto--Vedral
+proposal~\cite{Bose2017,Marletto2017}, the relative phase is
+$\Delta\phi=Gm^2\tau/\hbar d$. A conservative action gives unitary evolution,
+so the visibility is $V=1$. For $m=10^{-14}$~kg and $d=100\,\mu$m the model is
+indistinguishable from standard quantum mechanics ($V=1.0000$). The screened
+decoherence rate $\Gamma=K(Gm^2/\hbar d)(1+a_0/g_{\rm loc})^{-1}$ used in earlier
+notes gives the same number for these parameters but does not follow from any
+action given here [P].
+
+\subsection{Galactic regime and its limit}
+A separate hypothesis [P] is $a_0(z)=cH(z)/2\pi$, combined with the empirical
+radial acceleration relation (RAR)~\cite{McGaugh2016}
+\begin{equation}
+g_{\rm obs}=\frac{g_{\rm bar}}{1-\exp(-\sqrt{g_{\rm bar}/a_0})}.
+\end{equation}
+The relation is not ours, and the closeness $a_0\approx cH_0/2\pi$ was noted by
+Milgrom~\cite{Milgrom1983}. The author's analysis of SPARC~\cite{Lelli2016}
+(2693 points) reports an rms scatter of 0.134~dex with
+$a_0=1.042\times10^{-10}$~m\,s$^{-2}$, against 0.133~dex with $a_0$ free.
+
+The dark-energy action above does not modify gravity and cannot by itself
+produce this relation. A QUMOND action~\cite{Milgrom2010} reproduces it for
+spherical systems, but the Galactic external field then induces a Solar System
+quadrupole~\cite{Milgrom2009}. We obtain $Q_2=3.42\times10^{-26}$~s$^{-2}$ [O],
+whereas Cassini ranging gives $(1.6\pm1.8)\times10^{-27}$~s$^{-2}$
+~\cite{Park2026}; see also~\cite{Desmond2024}. Satisfying the $2\sigma$ limit
+within the family $\nu_\delta=(1-e^{-x^{\delta/2}})^{-1/\delta}$ requires
+$\delta$ between 3 and 4, a new parameter and a departure of up to
+0.13--0.15~dex from the relation above. \emph{The galactic hypothesis in its
+classical modified-gravity form is therefore disfavoured, and the cosmological
+results of this paper do not rely on it.}
+
+% =====================================================================
+\section{Data, method and deposited predictions}
+\subsection{Boltzmann code and likelihoods}
+We modify CLASS~v3.4.5~\cite{CLASS} and sample with Cobaya~3.6.2~\cite{Cobaya};
+chains are analysed with GetDist~\cite{GetDist}, discarding the first 30\%.
+Likelihoods: Planck 2018 low-$\ell$ TT and EE, \texttt{plik\_lite} TTTEEE and
+lensing~\cite{Planck2018V,Planck2018VIII}; DESI DR2 BAO~\cite{DESIDR2}; and
+Pantheon+ without SH0ES calibration~\cite{Brout2022,Scolnic2022}. Nonlinear
+spectra use HMcode-2020~\cite{HMcode}, which is not calibrated for these
+backgrounds. One massive neutrino of 0.06~eV and $N_{\rm ur}=2.0308$ are
+assumed. We sample $\omega_b,\omega_{\rm cdm},H_0,\ln(10^{10}A_s),n_s,\tau$ and
+the Planck calibration, with four chains, dragging and learned proposals.
+
+The MCMC patch modifies the background only, so dark-energy perturbations are
+not included in the chains. A second implementation treats the dark energy as
+a fluid with $c_s^2=1$ (Appendix~\ref{app:pert}). At fixed parameters it changes
+$\sigma_8$ by $-0.34\%$ (v3a) and $-0.19\%$ (v4a), TT by up to 4.6\% and 3.0\%
+at $\ell\le30$, and by less than 0.2\% at higher $\ell$.
+
+\subsection{Predictions deposited before later releases}
+Table~\ref{tab:pred} reproduces the deposit timestamped 24 December 2026
+(10:19:14 UTC), computed with $\Om=0.3176$. The deposited text writes the
+left-hand side of the equation as $E(z)$; the intended quantity is $E^2(z)$.
+The deposit also quotes $S_8=0.8345$ (v3a) against $0.8310$ (\lcdm); this is not
+a posterior from the present MCMC. The converged chains give
+$S_8=0.810$ for both v3a and \lcdm, so the deposited $S_8$ difference is not
+reproduced. The deposited table also assumes $\Om=0.3176$, higher than the
+posterior mean in Table~\ref{tab:mcmc}. The targets are DESI DR3, Euclid
+DR1~\cite{EuclidOverview}, Rubin LSST~\cite{LSST} and Roman.
+
+\begin{table}[ht]\centering\small
+\begin{tabular}{@{}cccccccc@{}}
+\toprule
+ & & \multicolumn{2}{c}{$D_M/r_d$} & \multicolumn{2}{c}{$D_H/r_d$} & \multicolumn{2}{c}{$f\sigma_8$}\\
+$z$ & $w_{\rm v3a}$ & v3a & \lcdm & v3a & \lcdm & v3a & \lcdm\\
+\midrule
+0.30&$-0.9657$&8.2689&8.3060&25.2611&25.4627&0.4713&0.4735\\
+0.50&$-0.9662$&13.0280&13.1088&22.3734&22.5993&0.4716&0.4746\\
+0.70&$-0.9666$&17.2383&17.3634&19.7837&19.9975&0.4593&0.4621\\
+0.90&$-0.9670$&20.9637&21.1291&17.5244&17.7131&0.4402&0.4425\\
+1.10&$-0.9673$&24.2693&24.4697&15.5818&15.7433&0.4182&0.4199\\
+1.30&$-0.9676$&27.2152&27.4454&13.9213&14.0581&0.3957&0.3968\\
+1.50&$-0.9678$&29.8539&30.1093&12.5032&12.6189&0.3737&0.3744\\
+1.80&$-0.9682$&33.3316&33.6177&10.7480&10.8387&0.3431&0.3432\\
+2.10&$-0.9685$&36.3378&36.6482&9.3440&9.4164&0.3157&0.3154\\
+2.40&$-0.9688$&38.9647&39.2947&8.2075&8.2663&0.2917&0.2911\\
+\bottomrule
+\end{tabular}
+\caption{Deposited v3a predictions and the \lcdm{} comparison.}
+\label{tab:pred}
+\end{table}
+
+% =====================================================================
+\section{Results}
+All three sets of chains reached the Gelman--Rubin threshold $R-1<\RstopUsed$
+(Table~\ref{tab:mcmc}). Uncertainties are posterior standard deviations.
+
+\begin{table}[ht]\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & \lcdm & v3a & v4a\\
+\midrule
+final $R-1$ & \LRm & \ARm & \BRm\\
+$\Omega_m$ (mean $\pm1\sigma$) & \LOm & \AOm & \BOm\\
+$H_0$ [km\,s$^{-1}$\,Mpc$^{-1}$] & \LHz & \AHz & \BHz\\
+$S_8$ & \LSe & \ASe & \BSe\\
+lowest $\chi^2$ in chains & \LMin & \AMin & \BMin\\
+best-fit $\chi^2$ (minimiser) & \LChi & \AChi & \BChi\\
+$\Delta\chi^2$ vs.\ \lcdm & 0 & \ADchi & \BDchi\\
+\bottomrule
+\end{tabular}
+\caption{MCMC results. The three models have the same number of sampled
+parameters, so $\Delta\mathrm{AIC}=\Delta\mathrm{BIC}=\Delta\chi^2$.}
+\label{tab:mcmc}
+\end{table}
+
+The minimiser values lie 1.0--1.7 above the lowest $\chi^2$ found in the
+corresponding chains. The minimiser targets the posterior, including priors,
+and may also not have reached the optimum; this has not yet been resolved. The
+differences $\Delta\chi^2$ relative to \lcdm{} are $-0.21$ and $-1.49$ from the
+minimiser and $-0.34$ and $-0.99$ from the chain minima. Both sets indicate no
+significant preference.
+
+Compared with \lcdm, $H_0$ is lower by 0.73 (v3a) and 0.56 (v4a)
+km\,s$^{-1}$\,Mpc$^{-1}$. The difference from the local value of
+Ref.~\cite{Riess2022} is therefore about $4.4\sigma$ for \lcdm, $5.0\sigma$ for
+v3a and $4.9\sigma$ for v4a (errors added in quadrature). $S_8$ is unchanged
+within a small fraction of its uncertainty.
+
+For v3a, inserting the posterior means into Eq.~\eqref{eq:B} with $K=\Om/3$
+gives $B\simeq0.0237\,H_0^2\simeq1.14\times10^{-37}$~s$^{-2}$. This is an
+evaluation of the postulate, not an independent measurement or a derivation of
+$B$. (The reported $\Omega_m$ includes the small neutrino contribution.)
+Equation~\eqref{eq:B} does not apply to v4a.
+
+% =====================================================================
+\section{Discussion: a gate from Stage I to Stage II}
+Stage I denotes the low-energy background tests; Stage II the high-curvature
+regime (black-hole horizons and the early universe).
+
+\subsection{Status of $K$}
+\begin{description}
+\item[Path 1:] $B$ in Eq.~\eqref{eq:B} is one free constant.
+\item[Path 2:] $B$ follows from horizon invariants. This has not been achieved.
+Topological terms such as 4D Gauss--Bonnet shift the entropy by a constant,
+which drops out of $\delta Q=T\,dS$. A pure number cannot supply the dimension
+s$^{-2}$ of $B$; the Planck rate squared is $\sim10^{122}H_0^2$, and using
+$\Lambda$ requires a reference density $\rho_*$ that is not fixed.
+\item[Path 3:] $K=\Om/3$ is declared at one epoch: a sharp test value, not an
+epoch-independent law.
+\end{description}
+
+\subsection{Branch A: $K>0$ at more than $5\sigma$}
+A detection must come with an acceptable fit and a preference for $f$ over
+competing shapes. For v3a with constant $B$, and matter as the only source, the
+Cai--Kim relation gives the infrared entropy [O]
+\begin{equation}
+\frac{dS}{dA}=\frac{k_B}{4\ell_P^2}\frac{W}{1+W},\quad
+W=W_0\!\left[\frac{\kappa_G\rho_*}{B}e^{(H^2-C)/B}\right],\quad
+H^2=\frac{4\pi c^2}{A},
+\end{equation}
+where $W_0$ is the principal branch of the Lambert function. Extending this to
+black-hole horizons is a further assumption [P]; if made, the relative
+correction is of order $Br_s^2/c^2$, about $10^{-28}$ even for M87*. The result
+does not transfer automatically to v4a.
+
+\subsection{Branch B: $K$ consistent with zero, $|K|<K_{\max}$}
+v3a with $K=\Om/3$ is excluded at the stated confidence only if
+$K_{\max}<\Om/3$. In the exact limit
+\begin{equation}
+E^2=\Om(1+z)^3+1-\Om,\quad w=-1,\quad X=0,\quad V=\rho_\Lambda,\quad
+S=\frac{k_BA}{4\ell_P^2}.
+\end{equation}
+A curvature-suppressed Stage II action may be parametrised [P] as
+($\hbar=c=1$)
+\begin{equation}
+S=\int d^4x\sqrt{-g}\left[\frac{M^2R}{2}-\rho_\Lambda
++c_3M^2\ell^4R_{\mu\nu}{}^{\alpha\beta}R_{\alpha\beta}{}^{\rho\sigma}
+R_{\rho\sigma}{}^{\mu\nu}+\dots\right]+S_m .
+\end{equation}
+A cubic term is used because $R^2$ terms leave the Schwarzschild solution
+unchanged and constant-coefficient Gauss--Bonnet is topological. Corrections
+near $r_s=2GM/c^2$ scale as $c_3(\ell/r_s)^4$. A null cosmological result does
+not by itself predict such terms or gravitational-wave echoes.
+
+\subsection{How the data enter the equations}
+\paragraph{BAO.}
+\begin{gather}
+D_M=c\int_0^z\frac{dz'}{H(z')},\quad D_H=\frac{c}{H},\quad
+D_V=(zD_M^2D_H)^{1/3},\\
+\chi^2_{\rm BAO}=(\mathbf d-\mathbf m/r_d)^{T}\mathsf C_{\rm BAO}^{-1}
+(\mathbf d-\mathbf m/r_d).
+\end{gather}
+\paragraph{Supernovae.}
+With $\mu_i=5\log_{10}[(1+z_{{\rm hel},i})D_M(z_{{\rm HD},i})/{\rm Mpc}]+25$,
+$\Delta_i=m_{b,i}-\mu_i$ and $\mathbf 1$ a vector of ones, marginalising the
+absolute magnitude gives
+\begin{equation}
+\chi^2_{\rm SN}=\mathbf\Delta^T\mathsf C^{-1}\mathbf\Delta
+-\frac{(\mathbf 1^T\mathsf C^{-1}\mathbf\Delta)^2}{\mathbf 1^T\mathsf C^{-1}\mathbf 1}.
+\end{equation}
+\paragraph{Compressed CMB.}
+In the simplified test only, the data vector is
+$\mathbf v=(\theta_*,\omega_b,\omega_{bc})$. Its mean is
+\[\bar{\mathbf v}=(0.01041,\;0.02223,\;0.14208)\]
+and its covariance is~\cite{DESIDR2}
+\begin{equation}
+\mathsf C_{\rm CMB}=10^{-9}\begin{pmatrix}
+0.006621&0.12444&-1.1929\\0.12444&21.344&-94.001\\-1.1929&-94.001&1488.4
+\end{pmatrix},
+\end{equation}
+with $\chi^2_{\rm CMB}=(\mathbf v-\bar{\mathbf v})^T\mathsf C_{\rm CMB}^{-1}
+(\mathbf v-\bar{\mathbf v})$. The rounded mean is used.
+
+\paragraph{Supplementary simplified fit.} Table~\ref{tab:simple} minimises
+$\chi^2_{\rm BAO}+\chi^2_{\rm SN}+\chi^2_{\rm CMB}$ (13 BAO points, 1590
+supernovae, 3 CMB quantities). It is not the full Planck analysis. The free-$K$
+uncertainty comes from the Hessian at the minimum.
+\begin{table}[ht]\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Model & $\chi^2_{\rm BAO}$ & $\chi^2_{\rm SN}$ & $\chi^2_{\rm CMB}$ & total &
+$\Delta$BIC & $H_0$ & $K$\\
+\midrule
+\lcdm & 15.45&1405.85&9.47&1430.76&0&67.97&0\\
+v3a & 14.50&1403.19&13.22&1430.91&$+0.15$&67.28&$\Om/3$\\
+v4a & 14.33&1403.44&11.66&1429.43&$-1.33$&67.42&$\Om/3$\\
+free $K$ (log) & 14.92&1404.38&11.10&1430.40&$+7.0$&67.65&$0.046\pm0.077$\\
+\bottomrule
+\end{tabular}
+\caption{Simplified compressed-likelihood test.}
+\label{tab:simple}
+\end{table}
+
+\paragraph{Future catalogues.} For DESI DR3, replace the BAO data vector and
+covariance (do not add them to DR2). For Euclid and Rubin, use the survey
+likelihoods for weak lensing and clustering; a Gaussian prior on $S_8$ is only
+an approximation. Independent data add one $\chi^2$ term each; overlapping
+surveys require their cross-covariance. \lcdm{} and the tested model must be
+fitted to identical data with identical nuisance parameters. A $5\sigma$
+detection of $K\approx0.105$ would require $\sigma(K)\lesssim0.021$; whether
+DESI DR3 and Euclid reach this needs a dedicated forecast. Data favouring
+$w<-1$ would challenge the whole $K\ge0$ family.
+
+% =====================================================================
+\section{Future directions and conclusions}
+\paragraph{Future directions.}
+Four directions follow, none of which is a result of this paper:
+(i) high-curvature corrections near black-hole horizons, such as cubic ($R^3$)
+terms, and their possible signatures for LISA~\cite{LISA} and the Einstein
+Telescope~\cite{ET}, once a scale $\ell$ and a near-horizon model are specified;
+(ii) the dark-matter sector, through halo mapping with Vera C.\ Rubin data and
+X-ray searches for sterile-neutrino decay with XRISM~\cite{XRISM} and
+NewAthena~\cite{Athena};
+(iii) the \emph{hypothesis} that cold dark-matter haloes reach a holographic
+thermodynamic equilibrium with the cosmic horizon at the acceleration scale
+$a_0(z)=cH(z)/2\pi$, leaving Einstein gravity unchanged in the Solar System and
+so avoiding the Cassini obstruction by construction; it still needs a physical
+mechanism and a quantitative halo profile before it can be tested against Rubin
+LSST and Euclid weak lensing (cf.~\cite{Verlinde2017}); and
+(iv) the \emph{open theoretical question} whether de Sitter horizon
+thermodynamics during inflation leaves a relic primordial non-Gaussianity
+$f_{\rm NL}$ (cf.~\cite{Maldacena2003}), which SPHEREx~\cite{SPHEREx} and Euclid
+could probe even if late-time dark energy is constant ($K=0$); no prediction
+for $f_{\rm NL}$ is derived here.
+
+\paragraph{Conclusions.}
+The fixed-coefficient ansatz $K=\Om/3$ is a well-defined, ghost-free background
+for $z\ge0$ with an explicit scalar-field realisation and a falsifiable set of
+deposited numbers. It is not derived: the coefficient depends on the chosen
+epoch. With Planck 2018, DESI DR2 and Pantheon+ it cannot be distinguished from
+\lcdm, and it moves $H_0$ away from the local measurement. The
+classical modified-gravity version of the associated galactic relation is in
+conflict with Cassini. The MCMC analysis does not yet include dark-energy
+perturbations; repeating it with the fluid implementation, and with a stricter
+convergence threshold, are the next steps.
+
+\section*{Code and data availability}
+\noindent Repository:\\ \url{https://github.com/sebanander-wq/quantum-horizon-cosmology}\\
+Deposit: \href{https://doi.org/10.5281/zenodo.25597636}{doi:10.5281/zenodo.25597636}
+
+The exact versions of the workflow, patches and chains used for
+Table~\ref{tab:mcmc} should be archived with the final version.
+
+\section*{Acknowledgments}
+This research originated as a secondary-school scientific project in Slovakia.
+An AI model (Claude, Anthropic) was used to derive and check equations; to write
+and debug the data-download and analysis scripts, the CLASS patches and the
+GitHub Actions MCMC workflow; to run the simplified fit, the scalar-field
+numerics and the Solar System quadrupole computation; to transcribe and organise
+the author's handwritten notes; and to draft this manuscript. The author is
+responsible for verifying the content.
+
+% =====================================================================
+\appendix
+\section{Linear perturbations}\label{app:pert}
+Metric $ds^2=a^2[-(1+2\psi)d\tau^2+(1-2\Phi)d\mathbf x^2]$, primes are
+$d/d\tau$, $\mathcal H=a'/a$~\cite{MaBertschinger}. For v3a [O]
+\begin{equation}
+\varphi'=a\dot\varphi_0,\quad a^2V_{,\varphi}=-3\mathcal H\varphi',\quad
+a^2V_{,\varphi\varphi}=-3(\mathcal H'-\mathcal H^2)\ge0 .
+\end{equation}
+Synchronous and Newtonian gauges [L]:
+\begin{gather}
+\delta\varphi''+2\mathcal H\delta\varphi'+(k^2+a^2V_{,\varphi\varphi})\delta\varphi
++\tfrac12h'\varphi'=0,\\
+\delta\varphi''+2\mathcal H\delta\varphi'+(k^2+a^2V_{,\varphi\varphi})\delta\varphi
+=(\psi'+3\Phi')\varphi'-2a^2V_{,\varphi}\psi .
+\end{gather}
+Sources (Newtonian; drop $\psi$ in synchronous gauge):
+\begin{gather}
+\delta\rho=\frac{\varphi'\delta\varphi'-\varphi'^2\psi}{a^2}+V_{,\varphi}\delta\varphi,
+\quad
+\delta p=\frac{\varphi'\delta\varphi'-\varphi'^2\psi}{a^2}-V_{,\varphi}\delta\varphi,\\
+(\rho+p)\theta=k^2\varphi'\delta\varphi/a^2,\quad\sigma=0 .
+\end{gather}
+The Einstein equations are unchanged. A canonical field is equivalent at linear
+order to a fluid with rest-frame $c_s^2=1$, which is how the second CLASS
+implementation (\texttt{patch\_fld.py}) treats it.
+
+\section{Black-hole boundary condition}
+Neglecting the potential slope on black-hole scales, the stationary solution
+regular on the future horizon is ($c=1$)~\cite{Jacobson1999}
+$\varphi=\dot\varphi_\infty[t+r_s\ln(1-r_s/r)]$, with
+$\dot\varphi_\infty^2=M^2H_0^2(1-\Om)K$. The accretion rate
+$dM_{\rm BH}/dt=16\pi G^2M_{\rm BH}^2(\rho+p/c^2)/c^3$~\cite{Babichev2004},
+with $(\rho+p)_\infty=\rho_\Lambda K/3$, gives fractional growth over 13.8~Gyr
+of $1.5\times10^{-24}$ ($1\,M_\odot$), $6.4\times10^{-18}$
+($4.3\times10^6M_\odot$) and $9.7\times10^{-15}$ ($6.5\times10^9M_\odot$),
+evaluated for $\Om=0.3176$.
+
+\section{Development history}\label{app:history}
+With $Y=E^2$. v1: $Y-\epsilon\ln Y=\Om(1+z)^3+1-\Om$, $\epsilon\sim10^{-122}$,
+not testable. v1a: $Y-(1-\Om)\sqrt Y=\Om(1+z)^3$, the DGP
+form~\cite{DGP2000,Deffayet2001}, $w(0)\simeq-0.76$, rejected. v1b:
+$Y-\eta\sqrt Y=\Om(1+z)^3+1-\Om-\eta$ with $\eta$ free, best value
+$\approx-0.11$, not preferred after the parameter penalty. v2: the same with
+$\eta=-\Om/3$, $w(0)\simeq-1.023$, discarded because a canonical field cannot
+give $w<-1$. These rejections are those recorded in the author's notebook.
+
+% =====================================================================
+\begin{thebibliography}{99}\small
+\bibitem{Planck2018VI} Planck Collaboration, A\&A 641, A6 (2020).
+\bibitem{Planck2018V} Planck Collaboration, A\&A 641, A5 (2020).
+\bibitem{Planck2018VIII} Planck Collaboration, A\&A 641, A8 (2020).
+\bibitem{Riess2022} A. G. Riess et al., ApJL 934, L7 (2022).
+\bibitem{DESIDR2} DESI Collaboration, arXiv:2503.14738 (2025).
+\bibitem{Brout2022} D. Brout et al., ApJ 938, 110 (2022).
+\bibitem{Scolnic2022} D. Scolnic et al., ApJ 938, 113 (2022).
+\bibitem{CLASS} D. Blas, J. Lesgourgues, T. Tram, JCAP 07, 034 (2011).
+\bibitem{Cobaya} J. Torrado, A. Lewis, JCAP 05, 057 (2021).
+\bibitem{GetDist} A. Lewis, arXiv:1910.13970 (2019).
+\bibitem{HMcode} A. J. Mead et al., MNRAS 502, 1401 (2021).
+\bibitem{Bekenstein1973} J. D. Bekenstein, Phys. Rev. D 7, 2333 (1973).
+\bibitem{Hawking1975} S. W. Hawking, Commun. Math. Phys. 43, 199 (1975).
+\bibitem{GibbonsHawking1977} G. W. Gibbons, S. W. Hawking, Phys. Rev. D 15, 2738 (1977).
+\bibitem{Jacobson1995} T. Jacobson, Phys. Rev. Lett. 75, 1260 (1995).
+\bibitem{CaiKim2005} R.-G. Cai, S. P. Kim, JHEP 02, 050 (2005).
+\bibitem{Saini2000} T. D. Saini et al., Phys. Rev. Lett. 85, 1162 (2000).
+\bibitem{BelliniSawicki2014} E. Bellini, I. Sawicki, JCAP 07, 050 (2014).
+\bibitem{Bose2017} S. Bose et al., Phys. Rev. Lett. 119, 240401 (2017).
+\bibitem{Marletto2017} C. Marletto, V. Vedral, Phys. Rev. Lett. 119, 240402 (2017).
+\bibitem{Milgrom1983} M. Milgrom, ApJ 270, 365 (1983).
+\bibitem{Milgrom2009} M. Milgrom, MNRAS 399, 474 (2009).
+\bibitem{Milgrom2010} M. Milgrom, MNRAS 403, 886 (2010).
+\bibitem{McGaugh2016} S. McGaugh, F. Lelli, J. Schombert, Phys. Rev. Lett. 117, 201101 (2016).
+\bibitem{Lelli2016} F. Lelli, S. McGaugh, J. Schombert, AJ 152, 157 (2016).
+\bibitem{Desmond2024} H. Desmond, A. Hees, B. Famaey, MNRAS 530, 1781 (2024).
+\bibitem{Park2026} R. S. Park, A. Hees, B. Famaey, H. Desmond, A. Durakovic, ``Improved constraints on modified Newtonian gravity from Cassini radio tracking data'', Phys. Rev. D (2026), doi:10.1103/r7n8-kw38, arXiv:2602.17884.
+\bibitem{MaBertschinger} C.-P. Ma, E. Bertschinger, ApJ 455, 7 (1995).
+\bibitem{Jacobson1999} T. Jacobson, Phys. Rev. Lett. 83, 2699 (1999).
+\bibitem{Babichev2004} E. Babichev, V. Dokuchaev, Y. Eroshenko, Phys. Rev. Lett. 93, 021102 (2004).
+\bibitem{DGP2000} G. Dvali, G. Gabadadze, M. Porrati, Phys. Lett. B 485, 208 (2000).
+\bibitem{Deffayet2001} C. Deffayet, Phys. Lett. B 502, 199 (2001).
+\bibitem{EuclidOverview} Euclid Collaboration (Y. Mellier et al.), A\&A 697, A1 (2025), arXiv:2405.13491.
+\bibitem{LSST} \v{Z}. Ivezi\'c et al., ApJ 873, 111 (2019).
+\bibitem{LISA} M. Colpi et al., arXiv:2402.07571 (2024).
+\bibitem{ET} M. Punturo et al., Class. Quantum Grav. 27, 194002 (2010).
+\bibitem{XRISM} M. Tashiro et al., Proc. SPIE 11444, 1144422 (2020).
+\bibitem{Athena} K. Nandra et al., arXiv:1306.2307 (2013).
+\bibitem{Verlinde2017} E. Verlinde, SciPost Phys. 2, 016 (2017).
+\bibitem{Maldacena2003} J. Maldacena, JHEP 05, 013 (2003).
+\bibitem{SPHEREx} O. Dor\'e et al., arXiv:1412.4872 (2014).
+\end{thebibliography}
+\end{document}
