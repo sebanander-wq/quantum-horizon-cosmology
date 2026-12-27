@@ -24,3 +24,7 @@ $$\dot{\rho}_{DE} + 3H\bigl(1 + w_{v4a}(z)\bigr)\rho_{DE} = -\frac{\Omega_{m0}}{
 ### C. Ak platí konštantná $\Lambda\text{CDM}$ ($K = 0$): Holografický profil hustoty haló temnej hmoty
 $$\rho_{\text{DM}}(r) = \frac{a_0}{4\pi G\, r} \left(1 + \frac{r}{r_s}\right)^{-2} \exp\!\left(-\frac{r}{R_H}\right), \qquad a_0(z) = \frac{c H(z)}{2\pi}$$
 *Testovanie:* Slabé gravitačné šošovkovanie okolo izolovaných galaxií v katalógoch **Vera C. Rubin (LSST)** a **Euclid** bez narušenia Einsteinovej gravitácie v Slnečnej sústave (Cassini).
+
+### D. Ak Hubbleovo napätie ($H_0$) prežije dáta JWST a Euclid nad $5\sigma$: Fázový prechod na horizonte pred rekombináciou
+$$\Delta \rho_{EH}(z) = \alpha_{EH}\,\rho_{rad}(z_{eq})\left(\frac{1+z}{1+z_{eq}}\right)^3 \exp\!\left[-\left(\ln\frac{1+z}{1+z_{eq}}\right)^2\right] \implies \text{skrátenie } r_d \text{ a rast } H_0 \to 72\,\text{km/s/Mpc}$$
+*Testovanie:* Aktivuje sa až v II. etape (2028 – 2030) cez `CLASS` s poruchami, iba ak nezávislé merania *JWST* a *Vera C. Rubin* potvrdia lokálne $H_0 \approx 73\,\text{km/s/Mpc}$ bez systematických chýb.
