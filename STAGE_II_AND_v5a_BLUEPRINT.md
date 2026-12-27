@@ -18,7 +18,9 @@ $$f_{\text{QH}}(r) = 1 - \frac{r_s}{r} + \frac{\ell_{\text{Pl}}^2}{r^2} \ln\!\le
 *Testovanie:* Okolo $r \sim R_H$ dáva čistý $\Lambda\text{CDM}$ ($K = 0$), pri horizonte čiernej diery ($r \to r_s$) predpovedá posun pre **LISA** a **Einstein Telescope**.
 
 ### B. Ak DESI DR3 ukáže prechod cez $w = -1$: Bezparametrová väzba medzi horizontom a temnou hmotou
-$$\dot{\rho}_{DE} + 3H\bigl(1 + w_{v4a}(z)\bigr)\rho_{DE} = -\frac{\Omega_{m0}}{3}\, H \rho_c \left(\frac{1}{1+z}\right)^2$$
+$$
+\dot{\rho}_{DE} + 3H(1 + w_{v4a}(z))\rho_{DE} = -\frac{\Omega_{m0}}{3} H \rho_c (1+z)^{-2}
+$$
 *Testovanie:* Samotné pole ostáva bezduchové ($w_{v4a} \ge -1$), prenos energie z temnej hmoty vytvára zdanlivé $w_{eff} < -1$.  
 
 ### C. Ak platí konštantná $\Lambda\text{CDM}$ ($K = 0$): Holografický profil hustoty haló temnej hmoty
